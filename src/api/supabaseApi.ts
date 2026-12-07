@@ -497,8 +497,11 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
       if (filter.concertId) q = q.eq('concert_id', filter.concertId)
       if (filter.reviews) q = q.or('concert_id.not.is.null,tags.cs.{후기}')
       if (filter.q) {
-        const s = filter.q.replace(/[%,()]/g, ' ')
-        q = q.or(`title.ilike.%${s}%,body.ilike.%${s}%`)
+        // * 는 PostgREST 가 % 로 바꾸고 _ 는 LIKE 의 한 글자 와일드카드라서, 앞의 것은 공백으로 / 뒤의 것은 \ 로 막아 글자 그대로 찾는다
+        const s = filter.q.replace(/[%,(){}*"]/g, ' ').replace(/[\\_]/g, '\\$&')
+        // 태그는 글자가 똑같을 때만 (태그에는 공백·특수문자가 없다). '#태그' 로 쳐도 찾는다
+        const tag = filter.q.trim().replace(/^#/, '')
+        q = q.or(`title.ilike.%${s}%,body.ilike.%${s}%${/^[^\s,(){}*"\\]+$/.test(tag) ? `,tags.cs.{${tag}}` : ''}`)
       }
       const rows = ok(await q) as Row[]
       const likes = ok(await sb.from('post_likes').select('post_id').eq('user_id', me).in('post_id', rows.map((r) => r.id))) as Row[]
