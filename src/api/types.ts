@@ -346,6 +346,8 @@ export interface Api {
   membershipOffer(): Promise<MembershipOffer>
   pgCheckout(): Promise<Checkout> // 웹 PG 결제 준비 (already_subscribed·not_ready)
   pgStart(issueId: string, billingKey: string): Promise<{ pending: boolean }> // 빌링키로 첫 달 결제. 서버가 포트원에 확인한 뒤 반영 (payment_failed)
+  myStoreToken(): Promise<string> // 스토어 구매에 넣을 내 고객 번호 (iOS appAccountToken, Android obfuscatedAccountId)
+  storeVerify(platform: 'apple' | 'google', id: string): Promise<void> // 스토어 구매 확인: 서버가 스토어에 다시 물어 반영 (not_owner·already_subscribed)
   myAttendance(): Promise<Attendance[]> // 내가 다녀온 공연 (최근 순)
   // 다녀온 공연 기록 넣기·고치기. photo: 후기 사진 한 장 (멤버십 회원만, 아니면 membership_only). photo 를 빼면 있던 사진은 그대로, null 이면 지운다
   setAttendance(input: { concertId: string; day: string; photo?: Blob | null }): Promise<void>
@@ -475,6 +477,10 @@ export const errorText = (e: unknown) => {
     checkout_expired: '결제 시간이 지났어요. 처음부터 다시 시도해 주세요.',
     payment_failed: '결제하지 못했어요. 결제 수단을 확인하고 다시 시도해 주세요.',
     payment_canceled: '결제를 취소했어요.',
+    payment_pending: '결제 승인을 기다리고 있어요. 승인되면 멤버십이 시작돼요.',
+    not_owner: '다른 덕친소 계정으로 구매한 구독이에요. 구매한 계정으로 로그인해 주세요.',
+    unknown_account: '이 계정과 연결된 구독을 찾지 못했어요. 문의하기로 알려 주세요.',
+    wrong_product: '확인할 수 없는 구매예요. 문의하기로 알려 주세요.',
     payment_retry: '결제가 실패한 상태예요. 결제 수단을 바꿔 다시 결제해 주세요.',
     use_store: '앱스토어·구글 플레이에서 구독을 관리해 주세요.',
     has_paid_subscription: '결제로 이용 중인 구독은 바꿀 수 없어요.',

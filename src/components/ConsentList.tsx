@@ -49,6 +49,7 @@ export function ConsentBody({ item }: { item: ConsentItem }) {
   return (
     <div className="mb-2 ml-9 mr-2 t-sub text-graphite">
       <p>{item.body}</p>
+      {item.list && <ol className="mt-2 list-decimal space-y-1 pl-5">{item.list.map((l) => <li key={l}>{l}</li>)}</ol>}
       {item.table && (
         <table className="mt-2 w-full border-collapse text-left text-[12px]">
           <tbody>

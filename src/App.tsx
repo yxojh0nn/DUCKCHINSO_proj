@@ -9,6 +9,8 @@ import { Toast } from '@/components/ui/Toast'
 import { NoticePopup } from '@/components/NoticePopup'
 import { PermissionNotice } from '@/components/PermissionNotice'
 import { supabase } from '@/lib/supabase'
+import { widgetPath } from '@/lib/widgetLink'
+import { useWidgetSync } from '@/lib/widgetBridge'
 import { useLiveSync, useSession } from '@/lib/queries'
 import { applyTheme, useUI } from '@/store/ui'
 import Splash from '@/screens/auth/Splash'
@@ -50,6 +52,7 @@ import Favorites from '@/screens/my/Favorites'
 import Reviews from '@/screens/my/Reviews'
 import Points from '@/screens/my/Points'
 import ConcertInfo from '@/screens/calendar/ConcertInfo'
+import ArtistProfile from '@/screens/calendar/ArtistProfile'
 import Inquiry from '@/screens/my/Inquiry'
 import Withdraw from '@/screens/my/Withdraw'
 import AdminGate from '@/screens/admin/AdminGate'
@@ -91,6 +94,22 @@ function useNativeAuthReturn() {
   }, [nav])
 }
 
+// 위젯을 눌러 열렸을 때: 허용한 화면으로만 이동 (src/lib/widgetLink.ts). 앱이 꺼져 있다 열린 경우는 getLaunchUrl 로
+// 로그인이 안 돼 있으면 각 화면의 Gate 가 로그인으로 보낸다
+function useWidgetLinks() {
+  const nav = useNavigate()
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    const go = (url?: string) => {
+      const path = widgetPath(url)
+      if (path && path !== window.location.pathname) nav(path) // 처음 열 때 두 신호가 같이 와도 한 번만
+    }
+    CapApp.getLaunchUrl().then((r) => go(r?.url)).catch(() => {})
+    const sub = CapApp.addListener('appUrlOpen', ({ url }) => go(url))
+    return () => { sub.then((h) => h.remove()) }
+  }, [nav])
+}
+
 // 일반 화면 전환 방향: 뒤로 가기(POP)는 왼쪽에서, 나머지는 오른쪽에서 들어온다
 // 탭끼리 옮길 때는 하단 바를 고정한 채 Tabs 안에서만 움직이도록 같은 key 를 쓴다
 // 두 칸(split)일 때는 목록이 그대로 있고 오른쪽 칸만 바뀌므로 묶음 전체에 같은 key 를 쓴다
@@ -121,6 +140,8 @@ export default function App() {
   useEffect(() => { applyTheme(theme, themed.current); themed.current = true }, [theme])
   useLiveSync(session.data)
   useNativeAuthReturn()
+  useWidgetLinks()
+  useWidgetSync()
   const { pathname } = useLocation()
   const wide = useWide()
   const split = wide ? splitOf(SPLITS, pathname) : undefined
@@ -163,6 +184,7 @@ export default function App() {
               <Route path="/recap/:userId/:period" element={<RecapDetail />} />
               <Route path="/concert/:id" element={<ConcertDetail />} />
               <Route path="/concert/:id/info" element={<ConcertInfo />} />
+              <Route path="/artist/:id" element={<ArtistProfile />} />
               <Route path="/community/rules" element={<CommunityRules />} />
               <Route path="/community/setup" element={<ProfileSetup />} />
               <Route path="/community/requests" element={<Requests />} />

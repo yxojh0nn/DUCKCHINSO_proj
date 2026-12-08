@@ -3,6 +3,7 @@
 import { admin, isServiceCall, json } from '../_shared/supabase.ts'
 import { decrypt } from '../_shared/crypto.ts'
 import { buyerOf, findPayment, getBillingKey, payWithBillingKey, settle } from '../_shared/pg.ts'
+import { syncApple, syncGoogle } from '../_shared/stores.ts'
 
 Deno.serve(async (req) => {
   if (!(await isServiceCall(req))) return json({ error: 'forbidden' }, 403)
@@ -29,6 +30,13 @@ Deno.serve(async (req) => {
       out.failed++
       console.error('renew_failed', d.payment_id, (e as Error).message) // 청구 행은 pending 으로 남고 다음 회차 1) 에서 마무리
     }
+  }
+
+  // 2-1) 스토어 구독 중 결제일이 지났는데 알림이 안 온 것: 스토어에 다시 묻는다 (3) 정리가 끝내기 전에)
+  const storeStale = await db.rpc('store_stale', { max_rows: 50 })
+  for (const s of storeStale.data ?? []) {
+    try { await (s.platform === 'apple' ? syncApple(db, s.store_key) : syncGoogle(db, s.store_key)); out.reconciled++ }
+    catch (e) { console.error('store_reconcile_failed', s.platform, (e as Error).message) }
   }
 
   // 3) 해지 예약 만료·14일 넘은 연체 정리
