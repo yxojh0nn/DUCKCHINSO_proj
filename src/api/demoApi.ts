@@ -1,7 +1,7 @@
 // Supabase 미연결 시 쓰는 데모 백엔드. 같은 Api 계약을 브라우저 localStorage 로 흉내 낸다.
 // 다른 사용자는 DEMO_USERS(가상)이고, 친구 수락·채팅 답장은 잠시 뒤 자동으로 온다.
 import { regionNear } from '@/data/regions'
-import { CONSENT_VERSION, REQUIRED_KEYS } from '@/data/consent'
+import { CONSENT_VERSION, REQUIRED_KEYS, stillValid, versionOf } from '@/data/consent'
 import { DAILY_PHOTO_MAX, LOGIN_ID, NICK_TAKEN, nicknameKey } from './types'
 import { ARTISTS, AUTO_REPLIES, DEMO_POSTS, DEMO_USERS, GENRES, buildConcerts } from './demoData'
 import { fullMonths } from '@/lib/months'
@@ -238,7 +238,7 @@ export function createDemoApi(): Api {
       return {
         ...rest,
         consents: Object.fromEntries([...latest].map(([k, v]) => [k, v.agreed])),
-        consentsOk: REQUIRED_KEYS.every((k) => latest.get(k)?.agreed && latest.get(k)?.version === CONSENT_VERSION),
+        consentsOk: REQUIRED_KEYS.every((k) => latest.get(k)?.agreed && stillValid(k, latest.get(k)?.version)),
         regionPublic: a.regionPublic ?? true,
         loginMethod: a.isGuest ? 'guest' : method,
         needsLoginId: !a.isGuest && method === 'email' && !loginId,
@@ -387,7 +387,7 @@ export function createDemoApi(): Api {
     },
     async saveConsents(values) {
       const a = me()
-      Object.entries(values).forEach(([item, agreed]) => a.consents.push({ item, agreed, version: CONSENT_VERSION }))
+      Object.entries(values).forEach(([item, agreed]) => a.consents.push({ item, agreed, version: versionOf(item) }))
       save()
     },
     async uploadImage(_kind, file) {

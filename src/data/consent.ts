@@ -1,6 +1,7 @@
 // 동의 항목 (기획서 9.2, 보안·회원정보 처리 기획서 4장). 문안은 법률 검토 전 초안이다.
 // 약관이 바뀌면 CONSENT_VERSION 을 올린다 → 다음 실행 때 필수 항목 재동의 (DB app_settings.consent_version 과 같은 값)
-export type ConsentItem = { key: string; label: string; required: boolean; body: string; table?: string[][]; list?: string[] }
+// 재동의 없이 새 문안에 동의한 사람만 기록으로 구분할 때는 그 항목에만 version 을 단다 (예전 동의도 계속 유효)
+export type ConsentItem = { key: string; label: string; required: boolean; body: string; table?: string[][]; list?: string[]; version?: string }
 
 // 커뮤니티 이용 규약 (가입 동의의 policy 항목에 함께 싣는다. 그 전에 가입한 계정은 커뮤니티 첫 진입 때 따로 동의). 법률 검토 전 초안
 export const COMMUNITY_RULES = [
@@ -34,7 +35,7 @@ export const CONSENT_ITEMS: ConsentItem[] = [
       ['기기 알림 토큰', '알림 발송 (서비스 알림 동의 시)', '로그아웃·탈퇴 시까지'],
       ['비회원 임시 계정', '앱 이용', '로그아웃 즉시, 또는 마지막 접속 후 14일'],
     ] },
-  { key: 'policy', label: '운영정책·커뮤니티 이용 규약', required: true,
+  { key: 'policy', label: '운영정책·커뮤니티 이용 규약', required: true, version: '2026-12-08', // 커뮤니티 규약을 합친 문안
     body: '관련 법률과 운영정책을 어기면 경고, 기능 제한, 계정 정지 또는 영구 이용 제한이 될 수 있어요. 티켓 사기·암표 거래·불법 촬영물·성희롱은 즉시 정지되며, 수사기관이 요청하면 법령에 따라 협조합니다. 커뮤니티에서는 아래 규약을 지켜 주세요.',
     list: COMMUNITY_RULES.map((r) => `${r.title}: ${r.body}`) },
   { key: 'push', label: '서비스 알림 수신 (선택)', required: false,
@@ -44,5 +45,9 @@ export const CONSENT_ITEMS: ConsentItem[] = [
   { key: 'nightMarketing', label: '야간(21시~08시) 광고성 정보 수신 (선택)', required: false,
     body: '광고성 정보 수신에 동의한 경우에만 선택할 수 있어요.' },
 ]
+
+// 동의를 기록할 때의 버전, 그 기록이 지금도 유효한지
+export const versionOf = (key: string) => CONSENT_ITEMS.find((c) => c.key === key)?.version ?? CONSENT_VERSION
+export const stillValid = (key: string, version: string | undefined) => version === CONSENT_VERSION || version === versionOf(key)
 
 export const REQUIRED_KEYS = CONSENT_ITEMS.filter((c) => c.required).map((c) => c.key)

@@ -4,7 +4,7 @@ import { Browser } from '@capacitor/browser'
 import { authRedirect, socialLoginUrl } from '@/lib/supabase'
 import { isKlipyUrl } from '@/lib/klipy'
 import { cachedPhotoUrl, clearPhotoCache, dropCachedPhoto } from '@/lib/photoCache'
-import { CONSENT_ITEMS, CONSENT_VERSION, REQUIRED_KEYS } from '@/data/consent'
+import { CONSENT_ITEMS, CONSENT_VERSION, REQUIRED_KEYS, stillValid, versionOf } from '@/data/consent'
 import { DAILY_PHOTO_MAX, NICK_TAKEN } from './types'
 import type { AdminArtist, AdminConcert, Api, LoginMethod, BannedWord, Concert, Message, MyContribution, Notice, Post, UserCard } from './types'
 
@@ -194,7 +194,7 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
         genreIds: (ok(g) as Row[]).map((r) => r.genre_id),
         favoriteIds: (ok(f) as Row[]).map((r) => r.concert_id),
         consents,
-        consentsOk: REQUIRED_KEYS.every((k) => latest.get(k)?.agreed && latest.get(k)?.version === CONSENT_VERSION),
+        consentsOk: REQUIRED_KEYS.every((k) => latest.get(k)?.agreed && stillValid(k, latest.get(k)?.version)),
         // 네이버·카카오는 social-login 이 만든 계정이라 auth 의 제공자가 email 로 보인다 → my_login 의 social 이 우선
         loginMethod: prof.is_guest ? 'guest' : login.data?.social ?? (s.session?.user.app_metadata.provider as LoginMethod | undefined) ?? 'email',
         // 카카오·(인증 이메일이 없는) 네이버 계정은 메일 없는 자리표시 주소다 → 보여 주지 않는다
@@ -293,7 +293,7 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
       const id = await uid()
       const known = new Set(CONSENT_ITEMS.map((c) => c.key))
       const rows = Object.entries(values).filter(([k]) => known.has(k))
-        .map(([item, agreed]) => ({ user_id: id, item, agreed, version: CONSENT_VERSION }))
+        .map(([item, agreed]) => ({ user_id: id, item, agreed, version: versionOf(item) }))
       ok(await sb.from('consents').insert(rows))
     },
     async uploadImage(kind, file) {
