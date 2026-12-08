@@ -45,7 +45,9 @@ async function main() {
     if (b.status !== 0) throw new Error('백업 실패 — 마이그레이션을 적용하지 않았습니다')
   } else console.log('백업 없이 진행합니다.')
 
-  const p = run('npx', ['supabase', 'db', 'push', ...pushArgs])
+  // CLI 3.x 는 --remote 가 없으면 로컬 DB 에 적용한다. 위의 목록·백업은 운영 DB 기준이라 대상을 맞춘다
+  const target = pushArgs.some((x) => x.startsWith('--remote')) ? [] : ['--remote']
+  const p = run('npx', ['supabase', 'db', 'push', ...target, ...pushArgs])
   process.exitCode = p.status ?? 1
 }
 
