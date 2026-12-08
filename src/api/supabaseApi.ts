@@ -63,6 +63,11 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
     const { data } = await sb.storage.from('chat-media').createSignedUrls(paths, 3600)
     return new Map((data ?? []).map((d) => [d.path ?? '', d.signedUrl]))
   }
+  // 지운 글의 사진 파일도 지운다 (공개 버킷이라 남기면 URL 로 계속 열림). 실패해도 글은 이미 지워졌으니 넘어간다
+  const removePostImages = async (urls: string[]) => {
+    const paths = urls.map((u) => u.split('/object/public/public-media/')[1]).filter(Boolean)
+    if (paths.length) await sb.storage.from('public-media').remove(paths)
+  }
 
   const toPost = (p: Row, liked: Set<string>): Post => ({
     id: p.id, author: card(p.author), title: p.title, body: p.body, tags: p.tags ?? [], imageUrls: p.image_urls ?? [],
@@ -521,7 +526,8 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
       return r.id
     },
     async deletePost(id) {
-      ok(await sb.from('posts').delete().eq('id', id))
+      const row = ok(await sb.from('posts').delete().eq('id', id).select('image_urls').maybeSingle()) as Row | null
+      await removePostImages(row?.image_urls ?? [])
     },
     async toggleLike(postId) {
       return ok(await sb.rpc('toggle_post_like', { p: postId })) as boolean
@@ -664,7 +670,7 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
       ok(await sb.rpc('admin_delete_notice', { notice: id }))
     },
     async adminDeletePost(postId, reason) {
-      ok(await sb.rpc('admin_delete_post', { post: postId, reason }))
+      await removePostImages(ok(await sb.rpc('admin_delete_post', { post: postId, reason })) as string[])
     },
     async adminReports() {
       const rows = ok(await sb.rpc('admin_reports')) as Row[]
