@@ -63,6 +63,11 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
     const { data } = await sb.storage.from('chat-media').createSignedUrls(paths, 3600)
     return new Map((data ?? []).map((d) => [d.path ?? '', d.signedUrl]))
   }
+  // 지운 글의 사진 파일도 지운다 (공개 버킷이라 남기면 URL 로 계속 열림). 실패해도 글은 이미 지워졌으니 넘어간다
+  const removePostImages = async (urls: string[]) => {
+    const paths = urls.map((u) => u.split('/object/public/public-media/')[1]).filter(Boolean)
+    if (paths.length) await sb.storage.from('public-media').remove(paths)
+  }
 
   const toPost = (p: Row, liked: Set<string>): Post => ({
     id: p.id, author: card(p.author), title: p.title, body: p.body, tags: p.tags ?? [], imageUrls: p.image_urls ?? [],
@@ -499,8 +504,11 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
       if (filter.concertId) q = q.eq('concert_id', filter.concertId)
       if (filter.reviews) q = q.or('concert_id.not.is.null,tags.cs.{후기}')
       if (filter.q) {
-        const s = filter.q.replace(/[%,()]/g, ' ')
-        q = q.or(`title.ilike.%${s}%,body.ilike.%${s}%`)
+        // * 는 PostgREST 가 % 로 바꾸고 _ 는 LIKE 의 한 글자 와일드카드라서, 앞의 것은 공백으로 / 뒤의 것은 \ 로 막아 글자 그대로 찾는다
+        const s = filter.q.replace(/[%,(){}*"]/g, ' ').replace(/[\\_]/g, '\\$&')
+        // 태그는 글자가 똑같을 때만 (태그에는 공백·특수문자가 없다). '#태그' 로 쳐도 찾는다
+        const tag = filter.q.trim().replace(/^#/, '')
+        q = q.or(`title.ilike.%${s}%,body.ilike.%${s}%${/^[^\s,(){}*"\\]+$/.test(tag) ? `,tags.cs.{${tag}}` : ''}`)
       }
       const rows = ok(await q) as Row[]
       const likes = ok(await sb.from('post_likes').select('post_id').eq('user_id', me).in('post_id', rows.map((r) => r.id))) as Row[]
@@ -520,7 +528,8 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
       return r.id
     },
     async deletePost(id) {
-      ok(await sb.from('posts').delete().eq('id', id))
+      const row = ok(await sb.from('posts').delete().eq('id', id).select('image_urls').maybeSingle()) as Row | null
+      await removePostImages(row?.image_urls ?? [])
     },
     async toggleLike(postId) {
       return ok(await sb.rpc('toggle_post_like', { p: postId })) as boolean
@@ -663,7 +672,7 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
       ok(await sb.rpc('admin_delete_notice', { notice: id }))
     },
     async adminDeletePost(postId, reason) {
-      ok(await sb.rpc('admin_delete_post', { post: postId, reason }))
+      await removePostImages(ok(await sb.rpc('admin_delete_post', { post: postId, reason })) as string[])
     },
     async adminReports() {
       const rows = ok(await sb.rpc('admin_reports')) as Row[]

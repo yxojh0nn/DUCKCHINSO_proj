@@ -59,7 +59,7 @@ export default function PostDetail() {
       setText('')
       setEditingId(null)
       setReplyTo(null)
-      await Promise.all([qc.invalidateQueries({ queryKey: keys.comments(id) }), qc.invalidateQueries({ queryKey: keys.post(id) })])
+      await Promise.all([qc.invalidateQueries({ queryKey: keys.comments(id) }), qc.invalidateQueries({ queryKey: keys.post(id) }), qc.invalidateQueries({ queryKey: ['posts'] })]) // 목록의 댓글 수도
     } catch (err) { toast(errorText(err)) } finally { setSending(false) }
   }
 

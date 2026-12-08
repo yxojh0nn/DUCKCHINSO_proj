@@ -39,6 +39,12 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm dlx vercel@latest pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
-      - run: pnpm dlx vercel@latest build --prod --token=${{ secrets.VERCEL_TOKEN }}
-      - run: pnpm dlx vercel@latest deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+      # 배포 토큰을 받는 CLI 라 버전을 고정한다 (@latest 면 배포 때마다 그때의 npm 최신판이 토큰을 받는다). 올릴 때는 이 숫자만 바꾼다
+      # shortcut: dlx 는 lockfile 밖이라 vercel 의 깊은 하위 의존성 일부(^ 범위)는 고정되지 않음. 완전히 고정하려면 devDependency 로 넣고 pnpm exec 로
+      - name: Vercel 프로덕션 배포
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          pnpm dlx vercel@68.6.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.6.0 build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.6.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
