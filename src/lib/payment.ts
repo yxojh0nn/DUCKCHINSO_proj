@@ -1,9 +1,10 @@
 // 멤버십 웹 결제 (포트원 V2 빌링키). 설계: docs/결제_멤버십_연동_설계.md 2장
 // 앱이 하는 일은 결제창을 띄우고, 결제창이 준 빌링키를 서버에 넘기는 것뿐. 금액·결제·확인은 모두 서버가 한다
-// 앱(iOS·Android)은 스토어 결제 규정 때문에 PG 결제를 보여 주지 않는다 (1단계는 웹만)
+// 앱(iOS·Android)은 스토어 결제 규정 때문에 PG 결제를 보여 주지 않고 스토어 인앱 구독을 쓴다 (아래 store*)
 import { Capacitor } from '@capacitor/core'
 import { api, isDemo } from '@/api'
 import { phoneDigits, type Buyer } from './buyer'
+import { openExternal } from './external'
 
 export type PayMethodId = 'card' | 'kakaopay' | 'naverpay' | 'tosspay'
 // needsBuyer: 카드 채널(KG이니시스)은 구매자 이름·휴대폰·이메일이 있어야 빌링키 발급·청구가 된다
@@ -70,4 +71,62 @@ export function addMonth(d: Date) {
   const x = new Date(d.getFullYear(), d.getMonth() + 1, 1)
   x.setDate(Math.min(d.getDate(), new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()))
   return x
+}
+
+// ── 앱: 스토어 인앱 구독 (iOS App Store, Android Google Play). 설계: docs/결제_멤버십_연동_설계.md 3장 ──
+// 구매할 때 서버가 준 고객 번호를 계정 연결값으로 넣고, 산 뒤에는 거래 번호만 서버에 넘긴다. 반영 여부는 서버가 스토어에 물어 정한다
+export const STORE_PRODUCT = 'membership_monthly' // 두 스토어 콘솔의 구독 상품 ID (서버 _shared/stores.ts 와 같은 값)
+const BASE_PLAN = 'monthly' // Play Console 의 기본 요금제(base plan) ID
+export const storePlatform = (): 'apple' | 'google' | null =>
+  Capacitor.getPlatform() === 'ios' ? 'apple' : Capacitor.getPlatform() === 'android' ? 'google' : null
+const plugin = () => import('@capgo/native-purchases')
+
+// 스토어가 정한 현지 가격 ("₩4,900"). 상품이 아직 없거나 결제를 못 쓰는 기기면 null
+export async function storePrice(): Promise<string | null> {
+  if (!storePlatform()) return null
+  const { NativePurchases, PURCHASE_TYPE } = await plugin()
+  const r = await NativePurchases.getProducts({ productIdentifiers: [STORE_PRODUCT], productType: PURCHASE_TYPE.SUBS }).catch(() => null)
+  return r?.products[0]?.priceString ?? null
+}
+
+type Tx = { transactionId: string; purchaseToken?: string; productIdentifier: string }
+async function confirmStore(p: 'apple' | 'google', t: Tx) {
+  await api.storeVerify(p, p === 'google' ? t.purchaseToken ?? t.transactionId : t.transactionId)
+  // iOS 는 서버 확인 뒤에 거래를 끝낸다. Android 확인(acknowledge)은 서버가 한다
+  if (p === 'apple') await (await plugin()).NativePurchases.finishTransaction({ transactionId: t.transactionId }).catch(() => {})
+}
+
+export async function buyStore(): Promise<void> {
+  const p = storePlatform()
+  if (!p) throw new Error('not_ready')
+  const { NativePurchases, PURCHASE_TYPE } = await plugin()
+  const appAccountToken = await api.myStoreToken()
+  let t: Tx
+  try {
+    t = await NativePurchases.purchaseProduct({ productIdentifier: STORE_PRODUCT, planIdentifier: BASE_PLAN, productType: PURCHASE_TYPE.SUBS,
+      appAccountToken, autoAcknowledgePurchases: false })
+  } catch (e) {
+    const err = e as { code?: string; message?: string }
+    throw new Error(err.code === 'USER_CANCELED' || /cancel/i.test(err.message ?? '') ? 'payment_canceled'
+      : err.code === 'PURCHASE_PENDING' || /pending/i.test(err.message ?? '') ? 'payment_pending' : 'payment_failed')
+  }
+  await confirmStore(p, t)
+}
+
+// 구매 복원 (Apple 필수): 이 스토어 계정의 지금 유효한 구독을 서버에 다시 확인시킨다. 다른 덕친소 계정으로 산 것은 서버가 거절(not_owner)
+export async function restoreStore(): Promise<number> {
+  const p = storePlatform()
+  if (!p) return 0
+  const { NativePurchases, PURCHASE_TYPE } = await plugin()
+  if (p === 'apple') await NativePurchases.restorePurchases()
+  const { purchases } = await NativePurchases.getPurchases({ productType: PURCHASE_TYPE.SUBS, onlyCurrentEntitlements: true })
+  const mine = purchases.filter((t) => t.productIdentifier === STORE_PRODUCT)
+  for (const t of mine) await confirmStore(p, t)
+  return mine.length
+}
+
+// 스토어 구독 관리 화면 (해지·결제 수단은 스토어에서). 웹에서는 스토어 구독 관리 페이지로
+export async function manageStore(platform: 'apple' | 'google') {
+  if (storePlatform() === platform) return (await plugin()).NativePurchases.manageSubscriptions()
+  openExternal(platform === 'apple' ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions')
 }

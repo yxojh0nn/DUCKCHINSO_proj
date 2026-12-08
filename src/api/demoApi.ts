@@ -339,6 +339,8 @@ export function createDemoApi(): Api {
       const promo = !a.membership?.everPaid
       return { issueId: crypto.randomUUID(), customerId: 'demo', orderName: '덕친소 멤버십 월간', amountKrw: promo ? DEMO_PRICE.first : DEMO_PRICE.price, promo }
     },
+    async myStoreToken() { throw new Error('not_ready') }, // 데모는 스토어 결제 없음
+    async storeVerify() { throw new Error('not_ready') },
     async pgStart(_issueId, billingKey) {
       const a = me()
       if (membershipOf(a).tier === 'subscriber') throw new Error('already_subscribed')

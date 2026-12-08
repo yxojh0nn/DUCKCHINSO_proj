@@ -1,6 +1,15 @@
 // 동의 항목 (기획서 9.2, 보안·회원정보 처리 기획서 4장). 문안은 법률 검토 전 초안이다.
 // 약관이 바뀌면 CONSENT_VERSION 을 올린다 → 다음 실행 때 필수 항목 재동의 (DB app_settings.consent_version 과 같은 값)
-export type ConsentItem = { key: string; label: string; required: boolean; body: string; table?: string[][] }
+export type ConsentItem = { key: string; label: string; required: boolean; body: string; table?: string[][]; list?: string[] }
+
+// 커뮤니티 이용 규약 (가입 동의의 policy 항목에 함께 싣는다. 그 전에 가입한 계정은 커뮤니티 첫 진입 때 따로 동의). 법률 검토 전 초안
+export const COMMUNITY_RULES = [
+  { title: '타인에게 위해를 가하는 언행 일체 금지', body: '욕설, 성희롱, 괴롭힘, 무단 신상공개 등 타인에게 위해를 가하는 행동을 일체 금지합니다.' },
+  { title: '올바른 티켓문화 준수', body: '암표, 매크로 티켓 등 부정한 방법의 티켓 매매는 엄격히 금지됩니다. 사기 의심 시 즉시 신고해주세요.' },
+  { title: '규정을 위반하는 사진 업로드 금지', body: '불법 촬영물, 선정적인 사진, 타인의 신상이 담긴 사진 등을 업로드할 경우 삭제조치 될 수 있습니다.' },
+  { title: '거래와 만남은 스스로의 판단입니다', body: '이용자 간의 거래나 만남에서 생긴 문제는 당사자들끼리 해결해야 합니다. 덕친소는 신고처리와 수사에 적극 협조합니다.' },
+  { title: '위반 시 예고없이 제재될 수 있습니다', body: '커뮤니티 이용 규약을 어길 시 사전 예고없이 계정이 경고되거나 제재당할 수 있습니다.' },
+]
 
 export const CONSENT_VERSION = '2026-11-03'
 
@@ -25,8 +34,9 @@ export const CONSENT_ITEMS: ConsentItem[] = [
       ['기기 알림 토큰', '알림 발송 (서비스 알림 동의 시)', '로그아웃·탈퇴 시까지'],
       ['비회원 임시 계정', '앱 이용', '로그아웃 즉시, 또는 마지막 접속 후 14일'],
     ] },
-  { key: 'policy', label: '운영정책 및 계정 제재 고지', required: true,
-    body: '관련 법률과 운영정책을 어기면 경고, 기능 제한, 계정 정지 또는 영구 이용 제한이 될 수 있어요. 티켓 사기·암표 거래·불법 촬영물·성희롱은 즉시 정지되며, 수사기관이 요청하면 법령에 따라 협조합니다.' },
+  { key: 'policy', label: '운영정책·커뮤니티 이용 규약', required: true,
+    body: '관련 법률과 운영정책을 어기면 경고, 기능 제한, 계정 정지 또는 영구 이용 제한이 될 수 있어요. 티켓 사기·암표 거래·불법 촬영물·성희롱은 즉시 정지되며, 수사기관이 요청하면 법령에 따라 협조합니다. 커뮤니티에서는 아래 규약을 지켜 주세요.',
+    list: COMMUNITY_RULES.map((r) => `${r.title}: ${r.body}`) },
   { key: 'push', label: '서비스 알림 수신 (선택)', required: false,
     body: '친구 요청·수락, 새 채팅, 내 글의 댓글, 관심 아티스트의 새 공연, 찜한 공연의 예매 오픈·공연 전날 알림을 받아요.' },
   { key: 'marketing', label: '광고성 정보 수신 (선택)', required: false,
@@ -36,12 +46,3 @@ export const CONSENT_ITEMS: ConsentItem[] = [
 ]
 
 export const REQUIRED_KEYS = CONSENT_ITEMS.filter((c) => c.required).map((c) => c.key)
-
-// 커뮤니티 이용 규약 (인앱 상세 기획: 커뮤니티 최초 진입 시 동의). 법률 검토 전 초안
-export const COMMUNITY_RULES = [
-  { title: '타인에게 위해를 가하는 언행 일체 금지', body: '욕설, 성희롱, 괴롭힘, 무단 신상공개 등 타인에게 위해를 가하는 행동을 일체 금지합니다.' },
-  { title: '올바른 티켓문화 준수', body: '암표, 매크로 티켓 등 부정한 방법의 티켓 매매는 엄격히 금지됩니다. 사기 의심 시 즉시 신고해주세요.' },
-  { title: '규정을 위반하는 사진 업로드 금지', body: '불법 촬영물, 선정적인 사진, 타인의 신상이 담긴 사진 등을 업로드할 경우 삭제조치 될 수 있습니다.' },
-  { title: '거래와 만남은 스스로의 판단입니다', body: '이용자 간의 거래나 만남에서 생긴 문제는 당사자들끼리 해결해야 합니다. 덕친소는 신고처리와 수사에 적극 협조합니다.' },
-  { title: '위반 시 예고없이 제재될 수 있습니다', body: '커뮤니티 이용 규약을 어길 시 사전 예고없이 계정이 경고되거나 제재당할 수 있습니다.' },
-]

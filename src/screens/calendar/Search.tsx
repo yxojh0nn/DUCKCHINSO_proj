@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ConcertRow } from '@/components/ConcertRow'
-import { IconBack, IconSearch } from '@/components/icons'
+import { IconBack, IconChevron, IconSearch } from '@/components/icons'
+import { ArtistPhoto } from '@/components/ArtistPhoto'
 import { SearchField } from '@/components/ui/Field'
 import { Chip } from '@/components/ui/Button'
 import { Empty } from '@/components/ui/Empty'
@@ -37,6 +38,9 @@ export default function Search() {
   const names = useMemo(() => new Map((artists ?? []).map((a) => [a.id, [a.name, a.nameJa, a.nameEn].filter(Boolean).join(' ')])), [artists])
   const today = kstDayKey(Date.now())
   const active = !!(q.trim() || genre || price || date || favOnly)
+  // 검색어에 맞는 아티스트는 공연이 없어도 프로필로 보여 준다 (범주 필터는 공연에만 적용)
+  const term = q.trim().toLowerCase()
+  const artistHits = term ? (artists ?? []).filter((a) => names.get(a.id)!.toLowerCase().includes(term)).slice(0, 5) : []
 
   const results = concerts.filter((c) => {
     const s = q.trim().toLowerCase()
@@ -67,7 +71,7 @@ export default function Search() {
       <div className="sticky top-0 z-20 bg-paper pt-[env(safe-area-inset-top)]">
         <div className="flex items-center gap-1 pl-1 pr-4">
           <button aria-label="뒤로" onClick={() => nav(-1)} className="flex h-11 w-11 items-center justify-center"><IconBack /></button>
-          <SearchField className="flex-1" autoFocus clearable value={q} onValue={setQ} placeholder="공연, 아티스트, 공연장" label="공연 검색어" />
+          <SearchField className="flex-1" autoFocus clearable value={q} onValue={setQ} placeholder="아티스트, 공연, 공연장" label="검색어" />
         </div>
         <div className="space-y-2 pb-3 pt-3">
           {[
@@ -83,10 +87,33 @@ export default function Search() {
           ))}
         </div>
       </div>
+      {artistHits.length > 0 && (
+        <section aria-label="아티스트" className="border-t border-hairline pb-2">
+          <h2 className="px-5 pb-1 pt-3 t-sub font-semibold text-graphite">아티스트</h2>
+          <ul>
+            {artistHits.map((a) => {
+              const n = concerts.filter((c) => c.artistIds.includes(a.id) && c.schedules.some((s) => kstDayKey(s) >= today)).length
+              return (
+                <li key={a.id}>
+                  <Link to={`/artist/${a.id}`} className="flex items-center gap-3 px-5 py-2.5 active:bg-mist">
+                    <ArtistPhoto artist={a} size={44} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate t-body font-semibold">{a.name}</span>
+                      <span className="block truncate t-sub text-graphite">{n ? `다가오는 공연 ${n}개` : '예정된 공연 없음'}</span>
+                    </span>
+                    <IconChevron size={18} className="text-graphite" />
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
       <p className="border-t border-hairline px-5 pb-1 pt-3 t-sub text-graphite" aria-live="polite">
-        {active ? `검색 결과 ${results.length}개` : '다가오는 공연 전체'}
+        {active ? `공연 ${results.length}개` : '다가오는 공연 전체'}
       </p>
       {results.length ? <ul className="pb-8">{results.map((c) => <ConcertRow key={c.id} concert={c} favorite={favs.includes(c.id)} />)}</ul>
+        : artistHits.length ? <p className="px-5 py-4 t-sub text-graphite">이 검색어로 다가오는 공연은 없어요.</p>
         : <Empty icon={<IconSearch size={40} />} title="맞는 공연이 없어요" body="검색어를 줄이거나 범주를 해제해 보세요." />}
     </div>
   )

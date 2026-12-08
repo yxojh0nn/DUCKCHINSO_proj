@@ -245,6 +245,8 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
       const r = await fnCall<{ ok?: boolean; pending?: boolean }>(sb, 'pg-start', { issueId, billingKey })
       return { pending: !!r.pending }
     },
+    async myStoreToken() { return ok(await sb.rpc('my_store_token')) as string },
+    async storeVerify(platform, id) { await fnCall(sb, 'store-verify', { platform, id }) },
     // shortcut: 다녀온 공연 기록은 데모 백엔드에만 있다. DB(concert_attendance 테이블·함수)를 붙이면 여기를 채운다
     async myAttendance() { return [] },
     async setAttendance() { throw new Error('not_ready') },

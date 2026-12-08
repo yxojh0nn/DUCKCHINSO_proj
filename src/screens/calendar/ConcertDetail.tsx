@@ -56,7 +56,7 @@ export default function ConcertDetail() {
   }
   const byDay = new Map<string, string[]>()
   c.schedules.forEach((s) => byDay.set(kstDayKey(s), [...(byDay.get(kstDayKey(s)) ?? []), s]))
-  const artistNames = namesOf(artists, c.artistIds).join(', ')
+  const lineup = c.artistIds.flatMap((aid) => artists.filter((x) => x.id === aid))
   const genre = namesOf(genres, c.genreIds).join(', ') || null
   const member = !!me && !me.isGuest
   const opened = c.ticketOpenAt && new Date(c.ticketOpenAt).getTime() <= Date.now()
@@ -75,7 +75,16 @@ export default function ConcertDetail() {
           </button>
         ) : <Poster id={c.id} url={null} title={c.title} className="h-[168px] w-[120px] shrink-0 rounded-[12px]" />}
         <div className="min-w-0 flex-1 pt-1">
-          {artistNames && <p className="t-sub font-semibold text-graphite">{artistNames}</p>}
+          {/* 아티스트 이름을 누르면 프로필 (관심 아티스트 등록) */}
+          {lineup.length > 0 && (
+            <p className="-ml-1 flex flex-wrap t-sub font-semibold text-graphite">
+              {lineup.map((x) => (
+                <Link key={x.id} to={`/artist/${x.id}`} className="flex min-h-8 items-center gap-0.5 rounded-[6px] px-1 active:bg-mist">
+                  {x.name}<IconChevron size={14} />
+                </Link>
+              ))}
+            </p>
+          )}
           <h1 className="mt-1 t-title">{c.title}</h1>
           <button onClick={toggleFav} aria-pressed={fav} className="-ml-2 mt-2 flex h-11 items-center gap-1.5 px-2 t-sub font-semibold">
             <IconTicket size={18} filled={fav} />{fav ? '관심 공연' : '관심 공연에 담기'}

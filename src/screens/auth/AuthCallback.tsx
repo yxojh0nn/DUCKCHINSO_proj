@@ -23,7 +23,7 @@ export default function AuthCallback() {
     if (slCode || err) window.history.replaceState(null, '', window.location.pathname) // 주소창에 코드를 남기지 않는다
     if (err) {
       toast(errorText(new Error(err)))
-      nav('/login/member', { replace: true })
+      nav('/login', { replace: true })
       return
     }
     if (slCode && !used.has(slCode)) {
@@ -32,7 +32,7 @@ export default function AuthCallback() {
       const verifier = takeLoginVerifier(hash.get('cc'))
       if (!verifier) {
         toast(errorText(new Error('state_expired')))
-        nav('/login/member', { replace: true })
+        nav('/login', { replace: true })
         return
       }
       api.exchangeSocialCode(slCode, verifier).catch((e) => toast(errorText(e)))

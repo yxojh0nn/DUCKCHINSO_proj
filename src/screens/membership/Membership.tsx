@@ -17,7 +17,7 @@ import { fmtDay } from '@/lib/date'
 import { keys, useAttendance, useConcerts, useMe, useMembership } from '@/lib/queries'
 import { buildRecap, periodLabel, recapMonths } from '@/lib/recap'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { addMonth, finishRedirect, payMethods, startMembership, webPayOn, won, type PayMethodId } from '@/lib/payment'
+import { addMonth, buyStore, finishRedirect, manageStore, payMethods, restoreStore, startMembership, storePlatform, storePrice, webPayOn, won, type PayMethodId } from '@/lib/payment'
 import { BENEFITS } from '@/data/business'
 import { toast } from '@/store/ui'
 import { useRun } from '@/lib/actions'
@@ -128,6 +128,8 @@ function MySubscription({ m }: { m: M }) {
   const { busy, run } = useRun()
   const [ask, setAsk] = useState(false)
   const until = m.subUntil ? fmtDay(m.subUntil) : ''
+  const store = m.platform === 'apple' || m.platform === 'google' ? m.platform : null
+  const method = store ? STORE_NAME[store] : m.methodLabel
   const next = m.nextChargeAt ? fmtDay(m.nextChargeAt) : until
   const setRenew = (on: boolean) => run(async () => {
     await api.setMyAutoRenew(on)
@@ -142,15 +144,20 @@ function MySubscription({ m }: { m: M }) {
         <Row label="상태" value={m.pastDue ? '결제 실패' : m.autoRenew ? '구독 중' : '해지 예약됨'} tone={m.pastDue ? 'text-danger' : m.autoRenew ? 'text-success' : 'text-notice'} />
         <Row label="구독 시작일" value={m.subStartedAt ? fmtDay(m.subStartedAt) : '-'} />
         <Row label="구독 기간" value={m.months === 0 ? '첫 달' : `${m.months}개월째`} />
-        {m.methodLabel && <Row label="결제 수단" value={m.methodLabel} />}
+        {method && <Row label="결제 수단" value={method} />}
         <Row label={m.pastDue ? '다시 결제 시도' : m.autoRenew ? '다음 결제일' : '이용 종료일'} value={(m.pastDue || m.autoRenew ? next : until) || '-'} />
-        {m.nextAmountKrw != null && <Row label="다음 결제 금액" value={won(m.nextAmountKrw)} />}
+        {m.nextAmountKrw != null && !store && <Row label="다음 결제 금액" value={won(m.nextAmountKrw)} />}
       </dl>
-      {m.pastDue ? (
+      {store ? (
+        <p className="mx-5 mt-2 t-sub text-graphite">
+          {m.pastDue ? `${method}에서 결제가 되지 않았어요. ${until}까지 혜택은 그대로예요. ${method}에서 결제 수단을 확인해 주세요.`
+            : m.autoRenew ? `${next}에 ${method}에서 자동 결제돼요. 해지·결제 수단 변경은 ${method}에서 해요.` : `${until}까지 혜택을 쓰고, 그 뒤로는 결제되지 않아요.`}
+        </p>
+      ) : m.pastDue ? (
         <div className="mx-5 mt-3 rounded-[12px] bg-mist px-4 py-3">
           <p className="t-body font-semibold">결제가 되지 않았어요</p>
-          <p className="mt-1 t-sub text-graphite">{until}까지 혜택은 그대로예요. 자동으로 몇 번 더 결제를 시도하고, 결제일부터 14일 안에 결제되면 구독 개월 수도 이어져요. 다른 결제 수단으로 바로 결제할 수도 있어요.</p>
-          <StartPanel m={m} again />
+          <p className="mt-1 t-sub text-graphite">{until}까지 혜택은 그대로예요. 자동으로 몇 번 더 결제를 시도하고, 결제일부터 14일 안에 결제되면 구독 개월 수도 이어져요.{storePlatform() ? '' : ' 다른 결제 수단으로 바로 결제할 수도 있어요.'}</p>
+          {!storePlatform() && <StartPanel m={m} again />}
         </div>
       ) : (
         <p className="mx-5 mt-2 t-sub text-graphite">
@@ -158,7 +165,8 @@ function MySubscription({ m }: { m: M }) {
         </p>
       )}
       <div className="mx-5 mt-3">
-        {m.autoRenew || m.pastDue
+        {store ? <Button block variant="secondary" onClick={() => manageStore(store).catch(() => toast('구독 관리 화면을 열지 못했어요'))}>{method}에서 구독 관리</Button>
+          : m.autoRenew || m.pastDue
           ? <Button block variant="secondary" disabled={busy} onClick={() => setAsk(true)}>구독 해지</Button>
           : <Button block disabled={busy} onClick={() => setRenew(true)}>해지 취소하고 계속 구독하기</Button>}
       </div>
@@ -213,6 +221,51 @@ function Locked({ m }: { m: M }) {
 // 결제 패널: 결제 수단 고르기 + 정기결제 고지 + 동의 → 결제창. 금액은 서버가 정한 값을 보여 주기만 한다
 //   again: 결제 실패 중 다른 수단으로 다시 결제 (서버가 이전 구독을 대신한다)
 function StartPanel({ m, again }: { m: M; again?: boolean }) {
+  if (storePlatform()) return <StorePanel />
+  return <PgPanel m={m} again={again} />
+}
+
+const STORE_NAME = { apple: 'App Store', google: 'Google Play' } as const
+
+// 앱: 스토어 인앱 구독. 가격은 스토어가 정한 현지 가격을 그대로 보여 준다 (첫 달 할인은 스토어 결제 창에 표시)
+function StorePanel() {
+  const p = storePlatform()!
+  const qc = useQueryClient()
+  const price = useQuery({ queryKey: ['storePrice'], queryFn: storePrice, staleTime: 3_600_000 })
+  const { busy, run } = useRun()
+  const done = async (msg: string) => { await qc.invalidateQueries({ queryKey: keys.membership }); toast(msg) }
+  const buy = () => run(async () => { await buyStore(); await done('멤버십을 시작했어요!') })
+  const restore = () => run(async () => { if (await restoreStore()) await done('구매를 복원했어요'); else toast('복원할 구독이 없어요') })
+  if (price.isLoading) return null
+  return (
+    <section className="mt-4" aria-label="멤버십 결제">
+      {price.data ? (
+        <>
+          <p className="t-head num">매월 {price.data}</p>
+          <StoreNotice store={STORE_NAME[p]} price={price.data} ios={p === 'apple'} />
+          <Button block className="mt-3" disabled={busy} onClick={buy}>{busy ? '결제 중…' : `${STORE_NAME[p]}로 구독하기`}</Button>
+        </>
+      ) : <p className="rounded-[12px] bg-mist px-4 py-3 text-center t-sub text-graphite">결제 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>}
+      <button onClick={restore} disabled={busy} className="mt-2 flex h-11 w-full items-center justify-center t-sub text-graphite underline underline-offset-4">구매 복원</button>
+    </section>
+  )
+}
+
+// 자동 갱신 구독 고지 (Apple 3.1.2: 이름·기간·가격·약관·개인정보처리방침, 전자상거래법: 해지 방법·환불)
+function StoreNotice({ store, price, ios }: { store: string; price: string; ios: boolean }) {
+  return (
+    <ul className="mt-3 list-disc space-y-1 rounded-[12px] bg-mist py-3 pl-8 pr-4 t-sub text-graphite">
+      <li>덕친소 멤버십 월간 구독: <b className="font-semibold text-ink">1개월마다 {price}</b>이 {store} 계정으로 결제돼요.</li>
+      <li>이용 기간이 끝나기 24시간 전까지 해지하지 않으면 자동으로 갱신돼요.</li>
+      <li>해지·결제 수단 변경은 {ios ? '설정 › Apple 계정 › 구독' : 'Play 스토어 › 프로필 › 결제 및 구독 › 구독'}에서 할 수 있어요. 해지해도 결제한 기간 끝까지 이용할 수 있어요.</li>
+      <li>환불은 {store} 환불 정책을 따라요.</li>
+      <li><Link to="/legal/terms" className="underline underline-offset-2">이용약관</Link> · <Link to="/legal/privacy" className="underline underline-offset-2">개인정보처리방침</Link></li>
+    </ul>
+  )
+}
+
+// 웹: PG 간편·카드 정기결제
+function PgPanel({ m, again }: { m: M; again?: boolean }) {
   const qc = useQueryClient()
   const offer = useQuery({ queryKey: ['membershipOffer'], queryFn: () => api.membershipOffer() })
   const methods = payMethods()

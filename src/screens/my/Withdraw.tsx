@@ -5,7 +5,8 @@ import { api, errorText } from '@/api'
 import { AppHeader } from '@/components/AppHeader'
 import { Button } from '@/components/ui/Button'
 import { CheckMark } from '@/components/ui/Checkbox'
-import { keys, useMe } from '@/lib/queries'
+import { keys, useMe, useMembership } from '@/lib/queries'
+import { manageStore } from '@/lib/payment'
 import { toast } from '@/store/ui'
 import { useRun } from '@/lib/actions'
 
@@ -22,6 +23,9 @@ export default function Withdraw() {
   const qc = useQueryClient()
   const me = useMe().data
   const [ok, setOk] = useState(false)
+  const { m } = useMembership()
+  // 스토어 구독은 탈퇴해도 스토어가 계속 결제한다 (Apple 5.1.1(v)): 먼저 해지하라고 알린다
+  const store = m.autoRenew && (m.platform === 'apple' || m.platform === 'google') ? m.platform : null
   const { busy, run } = useRun()
   if (me?.isGuest) return <Navigate to="/my" replace />
 
@@ -58,6 +62,13 @@ export default function Withdraw() {
         <p className="mt-5 t-sub text-graphite">
           다른 사람을 신고한 기록이나 내가 받은 제재 기록은 법령에 따라 나와의 연결을 끊은 상태로 일정 기간 보관돼요.
         </p>
+        {store && (
+          <div role="alert" className="mt-5 rounded-[12px] bg-mist px-4 py-3">
+            <p className="t-body font-semibold text-danger">{store === 'apple' ? 'App Store' : 'Google Play'} 구독은 탈퇴해도 자동 결제가 계속돼요</p>
+            <p className="mt-1 t-sub text-graphite">탈퇴하기 전에 구독을 먼저 해지해 주세요.</p>
+            <Button size="sm" variant="secondary" className="mt-2" onClick={() => manageStore(store).catch(() => toast('구독 관리 화면을 열지 못했어요'))}>구독 관리 열기</Button>
+          </div>
+        )}
         <button aria-pressed={ok} onClick={() => setOk(!ok)} className="mt-8 flex min-h-12 items-center gap-3 text-left t-body font-semibold">
           <CheckMark checked={ok} />위 내용을 확인했고 탈퇴에 동의해요
         </button>
