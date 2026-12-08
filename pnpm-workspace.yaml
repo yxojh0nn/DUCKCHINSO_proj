@@ -1,0 +1,6 @@
+# 개발 도구(@capacitor/cli)가 끌어오는 의존성의 알려진 취약점 버전을 피한다
+# tar 7.5.24, cross-spawn 7.1.1, rimraf 6.1.4(glob 14, minimatch 11)
+overrides:
+  tar: ^7.5.24
+  cross-spawn: ^7.1.1
+  rimraf: ^6.1.4
