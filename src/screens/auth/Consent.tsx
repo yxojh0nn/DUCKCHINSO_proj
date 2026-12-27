@@ -24,6 +24,7 @@ export default function Consent() {
     return run(async () => {
       if (!(await api.sessionUserId())) await api.signInGuest(captcha ?? undefined)
       await api.saveConsents(value)
+      await api.updateMe({ communityAgreed: true }) // 운영정책 항목에 커뮤니티 규약이 들어 있다
       // 이 화면에는 me 를 보는 곳이 없어 'all' 이 아니면 다시 받지 않는다. 옛 값으로 이동하면 Gate 가 이 화면으로 되돌린다
       await qc.invalidateQueries({ queryKey: keys.me, refetchType: 'all' })
       nav('/calendar', { replace: true })

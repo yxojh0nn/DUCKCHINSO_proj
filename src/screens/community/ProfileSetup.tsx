@@ -15,7 +15,7 @@ import { keys, useArtists, useGenres, useMe, useMembership, useNicknameTaken } f
 import { useRun } from '@/lib/actions'
 
 // 프로필 설정: 닉네임·사진·소개글 → 관심 아티스트 → 관심 장르
-// 회원: 첫 로그인 때 메인 화면 전에 꼭 거친다 (Gate 가 보냄, 단계별로 건너뛸 수 있음) / 비회원: 커뮤니티 첫 진입 때
+// 커뮤니티·채팅에 처음 들어갈 때 Gate 가 보낸다 (비회원은 커뮤니티만). MY 의 '프로필 설정하기'로도 온다
 export default function ProfileSetup() {
   const nav = useNavigate()
   const qc = useQueryClient()
@@ -64,8 +64,8 @@ export default function ProfileSetup() {
     { title: '좋아하는 아티스트', desc: `최대 ${m.maxArtists}명까지 고를 수 있어요.` + ' 비슷한 취향의 덕친을 추천해 드려요.' },
     { title: '좋아하는 장르', desc: 'J-pop 안에서 즐겨 듣는 장르를 골라 주세요.' },
   ]
-  // 첫 단계에서 뒤로 가면 공연 캘린더로 (프로필 없이도 공연은 볼 수 있다)
-  const back = step ? () => setStep(step - 1) : () => nav('/calendar', { replace: true })
+  // 첫 단계에서 뒤로 가면 MY 에서 왔으면 MY, 아니면 공연 캘린더로 (커뮤니티·채팅은 프로필이 있어야 열린다)
+  const back = step ? () => setStep(step - 1) : () => nav(from === '/my' ? '/my' : '/calendar', { replace: true })
 
   return (
     <div className="flex min-h-full flex-col">
@@ -85,6 +85,7 @@ export default function ProfileSetup() {
               <span className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full bg-ink text-paper"><IconPhoto size={17} /></span>
             </ImageButton>)}
             <TextField className="mt-6" label="닉네임" value={nickname} maxLength={20} onChange={(e) => setNickname(e.target.value)} readOnly={me.isGuest}
+              onFocus={(e) => { if (nickname === me.nickname) e.target.select() }} /* 자동으로 정해진 닉네임은 눌러서 바로 바꿔 쓰게 */
               error={nickErr} hint={me.isGuest ? '비회원 닉네임은 자동으로 정해져요. 닉네임·사진은 회원으로 로그인하면 바꿀 수 있어요.' : '다른 사람에게 보이는 이름이에요.'} />
             <TextArea className="mt-6" label="소개글" placeholder="당신의 덕력을 뽐내보세요!" rows={3} maxLength={150} value={bio} onChange={(e) => setBio(e.target.value)}
               hint={`${bio.length}/150`} />

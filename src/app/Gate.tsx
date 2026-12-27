@@ -7,8 +7,8 @@ import { useUI } from '@/store/ui'
 import { Loading } from '@/components/ui/Loading'
 import { ServerError } from '@/screens/ErrorScreen'
 
-// 프로필 설정 전에도 볼 수 있는 화면 (공연 보기는 프로필 없이 된다)
-const CALENDAR_PATHS = ['/calendar', '/concert/', '/search', '/legal/']
+// 프로필(닉네임)이 남에게 보이는 화면만 프로필 설정을 먼저 요구한다. MY·멤버십·공연은 프로필 없이 열린다
+const NEEDS_PROFILE = ['/community', '/chats', '/profile/']
 
 // 로그인·동의가 끝나야 들어갈 수 있는 화면 묶음
 export function Gate({ children }: { children?: React.ReactNode }) {
@@ -26,6 +26,7 @@ export function Gate({ children }: { children?: React.ReactNode }) {
     saving.current = true
     // 새 동의 값이 반영된 me 를 받은 뒤에 pending 을 비운다 (먼저 비우면 동의 화면으로 잘못 튕김)
     api.saveConsents(pending)
+      .then(() => api.updateMe({ communityAgreed: true })) // 운영정책 항목에 커뮤니티 규약이 들어 있다
       .then(() => qc.invalidateQueries({ queryKey: keys.me }))
       .then(() => setPending(null))
       .finally(() => { saving.current = false })
@@ -40,10 +41,12 @@ export function Gate({ children }: { children?: React.ReactNode }) {
   if (me.data && !me.data.consentsOk && pathname !== '/consent') return <Navigate to="/consent" replace />
   // 이메일로 가입한 사람은 아이디를 만들어야 다음으로 (docs/로그인_계정_암호화_설계.md 5장)
   if (me.data?.consentsOk && me.data.needsLoginId && pathname !== '/login-id') return <Navigate to="/login-id" replace />
-  // 회원도 프로필(닉네임·아티스트)은 공연 캘린더를 먼저 본 뒤, 커뮤니티·채팅·MY에 처음 들어갈 때 정한다 (비회원은 커뮤니티 첫 진입 때)
-  // 마치면 가려던 화면(from, 검색어 포함)으로 돌아간다
-  if (me.data?.consentsOk && !me.data.needsLoginId && !me.data.isGuest && !me.data.profileSetupDone
-      && pathname !== '/community/setup' && !CALENDAR_PATHS.some((p) => pathname.startsWith(p))) {
+  // 프로필(닉네임·아티스트)은 커뮤니티·채팅에 처음 들어갈 때 정한다. 마치면 가려던 화면(from, 검색어 포함)으로 돌아간다
+  // 커뮤니티 규약에 아직 동의하지 않은 계정은 Community 가 규약 화면을 먼저 보여 준다 (규약 → 프로필 순서)
+  if (me.data?.consentsOk && !me.data.needsLoginId && !me.data.profileSetupDone
+      && !pathname.startsWith('/community/setup') && !pathname.startsWith('/community/rules')
+      && !(pathname === '/community' && !me.data.communityAgreedAt)
+      && (me.data.isGuest ? pathname.startsWith('/community') : NEEDS_PROFILE.some((p) => pathname.startsWith(p)))) {
     return <Navigate to="/community/setup" replace state={{ from: pathname + search }} />
   }
   return children ?? <Outlet />

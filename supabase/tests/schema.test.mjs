@@ -25,7 +25,7 @@ grant usage on schema public, storage, auth to authenticated, anon;
 `
 await db.exec(stub)
 // 표 권한은 실제 Supabase 처럼 자동으로 주지 않고 마이그레이션(20261104000004_grants)이 준 것만 쓴다
-for (const f of ['20261103000001_init.sql', '20261103000002_rls_and_rpc.sql', '20261104000004_grants.sql', '20261105000006_admin_review.sql', '20261105000007_admin_moderation.sql', '20261105000008_retention.sql', '20261105000009_report_fixes.sql', '20261106000010_word_filter.sql', '20261106000011_login_ids.sql', '20261106000012_login_needs_confirm.sql', '20261106000013_email_codes.sql', '20261110000014_warning_escalation.sql', '20261110000015_ticket_tips_admin_users.sql', '20261110000016_guest_cleanup.sql', '20261110000017_admin_post_user.sql', '20261111000018_replies_reviews_notify.sql', '20261111000019_guest_policy.sql', '20261111000020_concert_intro_images.sql', '20261111000021_security_guest_scope.sql', '20261111000022_own_edit.sql', '20261111000023_guest_profile_scope.sql', '20261111000024_admin_users_split.sql', '20261111000025_restricted_basics.sql', '20261111000026_guest_profile_lock.sql', '20261111000027_audit_and_integrity.sql', '20261111000028_admin_rpc.sql', '20261111000029_revoke_admin_grants.sql', '20261111000030_inquiry_delete_and_hardening.sql', '20261111000031_nickname_validate.sql', '20261111000032_revoke_sessions.sql', '20261112000033_notices.sql', '20261112000034_notice_period.sql', '20261112000035_notice_schedule.sql', '20261112000036_admin_badge.sql', '20261112000037_chat_media_gifs.sql', '20261113000038_klipy_gifs.sql', '20261113000039_fk_indexes.sql', '20261113000040_ticket_link_clicks.sql', '20261115000041_cancel_friend_request.sql', '20261117000042_my_inquiries.sql', '20261117000043_memberships.sql', '20261118000044_pg_subscriptions.sql', '20261119000045_user_region.sql', '20261119000046_region_public_daily_photos.sql', '20261119000047_pg_late_paid.sql', '20261119000048_nickname_key.sql', '20261120000049_insert_columns.sql', '20261120000050_silent_decline.sql', '20261120000051_check_password.sql', '20261121000052_social_handoff.sql', '20261121000053_atomic_attempts.sql', '20261121000054_review_after_start.sql', '20261121000055_chat_moderation_lock.sql', '20261121000056_contributions_points.sql', '20261121000057_multi_genre_nickname_optional.sql', '20261207000058_post_image_cleanup.sql'])
+for (const f of ['20261103000001_init.sql', '20261103000002_rls_and_rpc.sql', '20261104000004_grants.sql', '20261105000006_admin_review.sql', '20261105000007_admin_moderation.sql', '20261105000008_retention.sql', '20261105000009_report_fixes.sql', '20261106000010_word_filter.sql', '20261106000011_login_ids.sql', '20261106000012_login_needs_confirm.sql', '20261106000013_email_codes.sql', '20261110000014_warning_escalation.sql', '20261110000015_ticket_tips_admin_users.sql', '20261110000016_guest_cleanup.sql', '20261110000017_admin_post_user.sql', '20261111000018_replies_reviews_notify.sql', '20261111000019_guest_policy.sql', '20261111000020_concert_intro_images.sql', '20261111000021_security_guest_scope.sql', '20261111000022_own_edit.sql', '20261111000023_guest_profile_scope.sql', '20261111000024_admin_users_split.sql', '20261111000025_restricted_basics.sql', '20261111000026_guest_profile_lock.sql', '20261111000027_audit_and_integrity.sql', '20261111000028_admin_rpc.sql', '20261111000029_revoke_admin_grants.sql', '20261111000030_inquiry_delete_and_hardening.sql', '20261111000031_nickname_validate.sql', '20261111000032_revoke_sessions.sql', '20261112000033_notices.sql', '20261112000034_notice_period.sql', '20261112000035_notice_schedule.sql', '20261112000036_admin_badge.sql', '20261112000037_chat_media_gifs.sql', '20261113000038_klipy_gifs.sql', '20261113000039_fk_indexes.sql', '20261113000040_ticket_link_clicks.sql', '20261115000041_cancel_friend_request.sql', '20261117000042_my_inquiries.sql', '20261117000043_memberships.sql', '20261118000044_pg_subscriptions.sql', '20261119000045_user_region.sql', '20261119000046_region_public_daily_photos.sql', '20261119000047_pg_late_paid.sql', '20261119000048_nickname_key.sql', '20261120000049_insert_columns.sql', '20261120000050_silent_decline.sql', '20261120000051_check_password.sql', '20261121000052_social_handoff.sql', '20261121000053_atomic_attempts.sql', '20261121000054_review_after_start.sql', '20261121000055_chat_moderation_lock.sql', '20261121000056_contributions_points.sql', '20261121000057_multi_genre_nickname_optional.sql', '20261207000058_post_image_cleanup.sql', '20261208000059_store_subscriptions.sql'])
   await db.exec(readFileSync(`${repo}supabase/migrations/${f}`, 'utf8'))
 
 const ids = {}
@@ -1054,5 +1054,90 @@ for (const [sql, params] of [
   await assert.rejects(db.query(`update public.posts set concert_id = $2 where id = $1`, [ok, cUp]), /review_not_open/) // 바꿔 끼우기도
   await db.query(`update public.posts set title = '고친 후기' where id = $1`, [ok]) // concert_id 안 바꾸는 수정은 그대로
   await db.query(`insert into public.posts (author_id, title, body) values ($1, '일반 글', '본문')`, [ids.b]) // 공연 없는 글은 그대로
+}
+// ── 마이그 59: 스토어 인앱 구독 — 서버 함수만 반영, 고객 번호가 같은 사람만, 한 스토어 구독은 한 사람에게만 ──
+{
+  for (const k of ['s1', 's2']) {
+    ids[k] = (await db.query(`insert into auth.users (email) values ($1) returning id`, [`${k}@x.com`])).rows[0].id
+    await db.query(`update public.profiles set is_guest = false where id = $1`, [ids[k]])
+  }
+  await assert.rejects(as('c', `select public.my_store_token()`), /members_only/) // 비회원
+  const tok = async (k) => (await as(k, `select public.my_store_token() as t`)).rows[0].t
+  const t1 = await tok('s1')
+  assert.equal(await tok('s1'), t1) // 늘 같은 값
+  const t2 = await tok('s2')
+  await assert.rejects(as('s1', `select public.store_apply('apple', 'x', $1, 'production', 'active', now(), now() + interval '1 month', true)`, [t1]), /permission denied/)
+  await assert.rejects(as('s1', `select * from public.store_stale(10)`), /permission denied/)
+  const apply = (p, key, token, state, expires = `now() + interval '1 month'`, caller = null, replaces = null, auto = true) =>
+    svc(`select public.store_apply($1, $2, $3, 'production', $4, now(), ${expires}, $5, $6, $7) as r`, [p, key, token, state, auto, caller, replaces])
+  const tier = async (k) => (await as(k, `select * from public.my_membership()`)).rows[0]
+  await assert.rejects(apply('apple', 'tx1', crypto.randomUUID(), 'active'), /unknown_account/)
+  await assert.rejects(apply('apple', 'tx1', t1, 'active', undefined, ids.s2), /not_owner/) // s2 가 s1 의 영수증을 붙이려 함
+  assert.equal((await apply('apple', 'tx1', t1, 'active', undefined, ids.s1)).rows[0].r, 'applied')
+  assert.deepEqual([(await tier('s1')).tier, (await tier('s1')).platform], ['subscriber', 'apple'])
+  await assert.rejects(apply('apple', 'tx1', t2, 'active'), /not_owner/) // 같은 스토어 구독은 다른 계정에 못 묶는다
+  await assert.rejects(as('s1', `select public.set_my_auto_renew(false)`), /use_store/) // 해지는 스토어에서
+  await assert.rejects(svc(`select * from public.pg_checkout($1)`, [ids.s1]), /already_subscribed/) // 웹 PG 중복 결제 막기
+  await assert.rejects(apply('google', 'gp1', t1, 'active'), /already_subscribed/) // 다른 스토어로 또 구독
+  // 해지 예약(auto_renew=false) → 만료일까지만, 환불(revoked) → 바로 끝
+  await apply('apple', 'tx1', t1, 'active', `now() + interval '1 month'`, null, null, false)
+  assert.equal((await tier('s1')).auto_renew, false)
+  await apply('apple', 'tx1', t1, 'revoked')
+  assert.equal((await tier('s1')).tier, 'free')
+  // Google 재구독: 새 토큰이 이전 토큰을 대신한다
+  await apply('google', 'gp1', t2, 'active')
+  await apply('google', 'gp2', t2, 'active', undefined, null, 'gp1')
+  const g = (await db.query(`select store_key, state from public.subscriptions where user_id = $1 order by id`, [ids.s2])).rows
+  assert.deepEqual(g.map((r) => [r.store_key, r.state]), [['gp1', 'ended'], ['gp2', 'active']])
+  // 알림이 빠져 결제일이 지난 구독은 다시 물어볼 목록에
+  await db.query(`update public.subscriptions set period_end = now() - interval '1 minute', last_verified_at = now() - interval '2 hours' where store_key = 'gp2'`)
+  assert.deepEqual((await svc(`select * from public.store_stale(10)`)).rows, [{ platform: 'google', store_key: 'gp2' }])
+  await assert.rejects(db.query(`insert into public.subscriptions (user_id, platform, product_id) values ($1, 'apple', 'monthly')`, [ids.s1]), /subscriptions_store_key/) // 스토어 구독엔 키가 꼭
+
+  // 웹 PG 와 섞이는 경우
+  const mk = async (k) => {
+    ids[k] = (await db.query(`insert into auth.users (email) values ($1) returning id`, [`${k}@x.com`])).rows[0].id
+    await db.query(`update public.profiles set is_guest = false where id = $1`, [ids[k]])
+    return tok(k)
+  }
+  const past = `now() - interval '1 day'`
+  await db.exec(`update public.membership_products set active = true`)
+  const webBegin = async (k) => {
+    const c = (await svc(`select * from public.pg_checkout($1)`, [ids[k]])).rows[0]
+    return (await svc(`select * from public.pg_begin($1, $2)`, [ids[k], c.issue_id])).rows[0]
+  }
+  const webFail = async (k) => svc(`select public.pg_charge_result($1, false, null, null, 'x')`, [(await webBegin(k)).payment_id])
+  // 만료 → 웹 결제 실패 → 같은 키로 재구독: 혜택이 살아야 한다
+  const t3 = await mk('s3')
+  await apply('apple', 'tx3', t3, 'active')
+  await apply('apple', 'tx3', t3, 'ended', past)
+  await webFail('s3')
+  await apply('apple', 'tx3', t3, 'active')
+  assert.equal((await tier('s3')).tier, 'subscriber')
+  // 대기 → 완료: 구독 시작일이 남는다
+  const t4 = await mk('s4')
+  await apply('google', 'gp4', t4, 'pending')
+  await apply('google', 'gp4', t4, 'active')
+  assert.ok((await db.query(`select sub_started_at from public.memberships where user_id = $1`, [ids.s4])).rows[0].sub_started_at)
+  // 스토어 결제 재시도 중에는 웹 결제를 시작할 수 없고 스토어 구독은 그대로
+  const t5 = await mk('s5')
+  await apply('apple', 'tx5', t5, 'active')
+  await apply('apple', 'tx5', t5, 'past_due', past)
+  await assert.rejects(webBegin('s5'), /already_subscribed/)
+  assert.equal((await db.query(`select state from public.subscriptions where store_key = 'tx5'`)).rows[0].state, 'past_due')
+  // 2시간 넘은 스토어 대기 구매는 웹 결제 준비의 정리 대상이 아니다
+  const t7 = await mk('s7')
+  await apply('google', 'gp7', t7, 'pending')
+  await db.query(`update public.subscriptions set created_at = now() - interval '3 hours' where store_key = 'gp7'`)
+  await assert.rejects(webBegin('s7'), /already_subscribed/)
+  assert.equal((await db.query(`select state from public.subscriptions where store_key = 'gp7'`)).rows[0].state, 'pending')
+  // 웹 구독 중에 옛 스토어 구독이 살아나면: 오류 대신 한 번만 기록
+  const t6 = await mk('s6')
+  await apply('apple', 'tx6', t6, 'active')
+  await apply('apple', 'tx6', t6, 'ended', past)
+  await webBegin('s6')
+  assert.equal((await apply('apple', 'tx6', t6, 'active')).rows[0].r, 'double_billing')
+  assert.equal((await apply('apple', 'tx6', t6, 'active')).rows[0].r, 'double_billing')
+  assert.equal((await db.query(`select count(*)::int n from public.payment_events where kind = 'double_billing'`)).rows[0].n, 1)
 }
 console.log('ALL OK')

@@ -23,7 +23,10 @@ export default function My() {
   return (
     <div className="pb-8">
       <ProfileHead profile={me} artistNames={namesOf(artists, me.artistIds.slice(0, m.maxArtists))} badge={m.months}
-        action={<Button size="sm" variant="secondary" onClick={() => nav('/my/info/profile')}>프로필 편집</Button>} />
+        action={me.profileSetupDone
+          ? <Button size="sm" variant="secondary" onClick={() => nav('/my/info/profile')}>프로필 편집</Button>
+          // 프로필은 커뮤니티·채팅에 처음 들어갈 때 정한다. 그 전에도 MY 에서 먼저 정할 수 있게
+          : <Button size="sm" onClick={() => nav('/community/setup', { state: { from: '/my' } })}>프로필 설정하기</Button>} />
 
       <MenuGroup>
         <MenuRow icon={<IconGear />} label="설정" to="/my/settings" />
