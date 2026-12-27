@@ -6,7 +6,7 @@ import { isKlipyUrl } from '@/lib/klipy'
 import { cachedPhotoUrl, clearPhotoCache, dropCachedPhoto } from '@/lib/photoCache'
 import { CONSENT_ITEMS, CONSENT_VERSION, REQUIRED_KEYS, stillValid, versionOf } from '@/data/consent'
 import { DAILY_PHOTO_MAX, NICK_TAKEN } from './types'
-import type { AdminArtist, AdminConcert, Api, LoginMethod, BannedWord, Concert, Message, MyContribution, Notice, Post, UserCard } from './types'
+import type { AdminArtist, AdminConcert, Api, LoginMethod, BannedWord, Concert, Message, MyContribution, Notice, Post, RecapSource, UserCard } from './types'
 
 type Row = Record<string, any>
 
@@ -252,10 +252,34 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
     },
     async myStoreToken() { return ok(await sb.rpc('my_store_token')) as string },
     async storeVerify(platform, id) { await fnCall(sb, 'store-verify', { platform, id }) },
-    // shortcut: 다녀온 공연 기록은 데모 백엔드에만 있다. DB(concert_attendance 테이블·함수)를 붙이면 여기를 채운다
-    async myAttendance() { return [] },
-    async setAttendance() { throw new Error('not_ready') },
-    async removeAttendance() { throw new Error('not_ready') },
+    async myAttendance() {
+      const id = await uid()
+      const [a, p] = await Promise.all([
+        sb.from('concert_attendance').select('concert_id, day, photo_path, created_at').order('day', { ascending: false }).order('created_at', { ascending: false }),
+        sb.from('posts').select('id, concert_id').eq('author_id', id).not('concert_id', 'is', null).order('created_at'),
+      ])
+      const postOf = new Map((ok(p) as Row[]).map((r) => [r.concert_id, r.id])) // 여러 편이면 가장 최근 후기
+      const dl = (path: string) => async () => ok(await sb.storage.from('diary-media').download(path)) as Blob
+      return Promise.all((ok(a) as Row[]).map(async (r) => ({
+        concertId: r.concert_id, day: r.day, postId: postOf.get(r.concert_id) ?? null, createdAt: r.created_at,
+        photoUrl: r.photo_path ? await cachedPhotoUrl(r.photo_path, dl(r.photo_path)).catch(() => null) : null, // 사진 한 장 때문에 기록 전체가 안 보이면 안 된다
+      })))
+    },
+    async setAttendance({ concertId, day, photo }) {
+      const path = photo ? `${await uid()}/${crypto.randomUUID()}.${ext(photo)}` : null
+      if (photo && path) {
+        const up = await sb.storage.from('diary-media').upload(path, photo, { contentType: photo.type })
+        if (up.error) throw new Error(/row-level security/i.test(up.error.message) ? 'membership_only' : up.error.message)
+      }
+      const r = await sb.rpc('set_attendance', { concert: concertId, on_day: day, photo: path, set_photo: photo !== undefined })
+      if (r.error && path) await sb.storage.from('diary-media').remove([path])
+      const old = ok(r) as string | null
+      if (old) { await sb.storage.from('diary-media').remove([old]); await dropCachedPhoto(old) }
+    },
+    async removeAttendance(concertId, day) {
+      const row = ok(await sb.from('concert_attendance').delete().eq('concert_id', concertId).eq('day', day).select('photo_path').single()) as Row
+      if (row.photo_path) { await sb.storage.from('diary-media').remove([row.photo_path]); await dropCachedPhoto(row.photo_path) }
+    },
     // 덕질 사진: 비공개 버킷이라 내려받아 기기 캐시에 둔다 (photoCache)
     // shortcut: 목록을 열면 모든 날 사진을 한꺼번에 받는다(처음 한 번만 느림), 사진이 수백 장을 넘으면 달마다 나눠 받는다
     async myDailyPhotos() {
@@ -280,9 +304,9 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
       await sb.storage.from('diary-media').remove([row.path])
       await dropCachedPhoto(row.path)
     },
-    async userRecaps() { return { visible: false, records: [] } },
-    async myRecapPublic() { return true },
-    async setRecapPublic() { throw new Error('not_ready') },
+    async userRecaps(userId) { return ok(await sb.rpc('user_recaps', { target: userId })) as RecapSource },
+    async myRecapPublic() { return (ok(await sb.rpc('my_profile').single()) as Row).recap_public },
+    async setRecapPublic(on) { ok(await sb.from('profiles').update({ recap_public: on }).eq('id', await uid())) },
     async setMyAutoRenew(on) {
       ok(await sb.rpc('set_my_auto_renew', { turn_on: on }))
     },
