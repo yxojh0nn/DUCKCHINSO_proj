@@ -25,7 +25,7 @@ grant usage on schema public, storage, auth to authenticated, anon;
 `
 await db.exec(stub)
 // 표 권한은 실제 Supabase 처럼 자동으로 주지 않고 마이그레이션(20261104000004_grants)이 준 것만 쓴다
-for (const f of ['20261103000001_init.sql', '20261103000002_rls_and_rpc.sql', '20261104000004_grants.sql', '20261105000006_admin_review.sql', '20261105000007_admin_moderation.sql', '20261105000008_retention.sql', '20261105000009_report_fixes.sql', '20261106000010_word_filter.sql', '20261106000011_login_ids.sql', '20261106000012_login_needs_confirm.sql', '20261106000013_email_codes.sql', '20261110000014_warning_escalation.sql', '20261110000015_ticket_tips_admin_users.sql', '20261110000016_guest_cleanup.sql', '20261110000017_admin_post_user.sql', '20261111000018_replies_reviews_notify.sql', '20261111000019_guest_policy.sql', '20261111000020_concert_intro_images.sql', '20261111000021_security_guest_scope.sql', '20261111000022_own_edit.sql', '20261111000023_guest_profile_scope.sql', '20261111000024_admin_users_split.sql', '20261111000025_restricted_basics.sql', '20261111000026_guest_profile_lock.sql', '20261111000027_audit_and_integrity.sql', '20261111000028_admin_rpc.sql', '20261111000029_revoke_admin_grants.sql', '20261111000030_inquiry_delete_and_hardening.sql', '20261111000031_nickname_validate.sql', '20261111000032_revoke_sessions.sql', '20261112000033_notices.sql', '20261112000034_notice_period.sql', '20261112000035_notice_schedule.sql', '20261112000036_admin_badge.sql', '20261112000037_chat_media_gifs.sql', '20261113000038_klipy_gifs.sql', '20261113000039_fk_indexes.sql', '20261113000040_ticket_link_clicks.sql', '20261115000041_cancel_friend_request.sql', '20261117000042_my_inquiries.sql', '20261117000043_memberships.sql', '20261118000044_pg_subscriptions.sql', '20261119000045_user_region.sql', '20261119000046_region_public_daily_photos.sql', '20261119000047_pg_late_paid.sql', '20261119000048_nickname_key.sql', '20261120000049_insert_columns.sql', '20261120000050_silent_decline.sql', '20261120000051_check_password.sql', '20261121000052_social_handoff.sql', '20261121000053_atomic_attempts.sql', '20261121000054_review_after_start.sql', '20261121000055_chat_moderation_lock.sql', '20261121000056_contributions_points.sql', '20261121000057_multi_genre_nickname_optional.sql', '20261207000058_post_image_cleanup.sql', '20261208000059_store_subscriptions.sql'])
+for (const f of ['20261103000001_init.sql', '20261103000002_rls_and_rpc.sql', '20261104000004_grants.sql', '20261105000006_admin_review.sql', '20261105000007_admin_moderation.sql', '20261105000008_retention.sql', '20261105000009_report_fixes.sql', '20261106000010_word_filter.sql', '20261106000011_login_ids.sql', '20261106000012_login_needs_confirm.sql', '20261106000013_email_codes.sql', '20261110000014_warning_escalation.sql', '20261110000015_ticket_tips_admin_users.sql', '20261110000016_guest_cleanup.sql', '20261110000017_admin_post_user.sql', '20261111000018_replies_reviews_notify.sql', '20261111000019_guest_policy.sql', '20261111000020_concert_intro_images.sql', '20261111000021_security_guest_scope.sql', '20261111000022_own_edit.sql', '20261111000023_guest_profile_scope.sql', '20261111000024_admin_users_split.sql', '20261111000025_restricted_basics.sql', '20261111000026_guest_profile_lock.sql', '20261111000027_audit_and_integrity.sql', '20261111000028_admin_rpc.sql', '20261111000029_revoke_admin_grants.sql', '20261111000030_inquiry_delete_and_hardening.sql', '20261111000031_nickname_validate.sql', '20261111000032_revoke_sessions.sql', '20261112000033_notices.sql', '20261112000034_notice_period.sql', '20261112000035_notice_schedule.sql', '20261112000036_admin_badge.sql', '20261112000037_chat_media_gifs.sql', '20261113000038_klipy_gifs.sql', '20261113000039_fk_indexes.sql', '20261113000040_ticket_link_clicks.sql', '20261115000041_cancel_friend_request.sql', '20261117000042_my_inquiries.sql', '20261117000043_memberships.sql', '20261118000044_pg_subscriptions.sql', '20261119000045_user_region.sql', '20261119000046_region_public_daily_photos.sql', '20261119000047_pg_late_paid.sql', '20261119000048_nickname_key.sql', '20261120000049_insert_columns.sql', '20261120000050_silent_decline.sql', '20261120000051_check_password.sql', '20261121000052_social_handoff.sql', '20261121000053_atomic_attempts.sql', '20261121000054_review_after_start.sql', '20261121000055_chat_moderation_lock.sql', '20261121000056_contributions_points.sql', '20261121000057_multi_genre_nickname_optional.sql', '20261207000058_post_image_cleanup.sql', '20261208000059_store_subscriptions.sql', '20261227000060_concert_attendance.sql'])
   await db.exec(readFileSync(`${repo}supabase/migrations/${f}`, 'utf8'))
 
 const ids = {}
@@ -1139,5 +1139,56 @@ for (const [sql, params] of [
   assert.equal((await apply('apple', 'tx6', t6, 'active')).rows[0].r, 'double_billing')
   assert.equal((await apply('apple', 'tx6', t6, 'active')).rows[0].r, 'double_billing')
   assert.equal((await db.query(`select count(*)::int n from public.payment_events where kind = 'double_billing'`)).rows[0].n, 1)
+}
+// ── 마이그 60: 다녀온 공연 기록·리캡 공개 ──
+{
+  for (const k of ['r1', 'r2', 'r3']) {
+    ids[k] = (await db.query(`insert into auth.users (email) values ($1) returning id`, [`${k}@x.com`])).rows[0].id
+    await db.query(`update public.profiles set is_guest = false where id = $1`, [ids[k]])
+  }
+  const con = async (title, status, at) => {
+    const id = (await db.query(`insert into public.concerts (title, venue_name, venue_query, status) values ($1, 'v', 'v', $2) returning id`, [title, status])).rows[0].id
+    const day = (await db.query(`insert into public.concert_schedules (concert_id, starts_at) values ($1, now() + $2::interval) returning ((starts_at at time zone 'Asia/Seoul')::date)::text as d`, [id, at])).rows[0].d
+    return [id, day]
+  }
+  const [past, pd] = await con('다녀온', 'published', '-5 days')
+  const [soon, sd] = await con('아직', 'published', '5 days')
+  const [hid, hd] = await con('숨김', 'hidden', '-5 days')
+  const set = (k, c, d, photo = null, touch = false) => as(k, `select public.set_attendance($1, $2::date, $3, $4) as old`, [c, d, photo, touch])
+  const mine = async (k) => (await as(k, `select concert_id, photo_path from public.concert_attendance`)).rows
+  const recaps = async (k, t) => (await as(k, `select public.user_recaps($1) as r`, [ids[t]])).rows[0].r
+  await set('r1', past, pd)
+  await set('r1', past, pd) // 두 번 눌러도 하나
+  assert.equal((await mine('r1')).length, 1)
+  assert.equal((await mine('r2')).length, 0) // 남의 기록은 안 보인다
+  await assert.rejects(set('c', past, pd), /members_only/) // 비회원
+  await assert.rejects(set('r1', soon, sd), /bad_request/) // 아직 안 열린 공연
+  await assert.rejects(set('r1', hid, hd), /bad_request/) // 비공개 공연
+  await assert.rejects(set('r1', past, sd), /bad_request/) // 회차가 없는 날
+  await assert.rejects(as('r1', `insert into public.concert_attendance (user_id, concert_id, day) values ($1, $2, $3)`, [ids.r1, soon, sd]), /permission denied/)
+  // 사진: 구독자만, 본인 폴더만. 건드리지 않으면 그대로, 바꾸면 옛 경로를 돌려준다
+  await assert.rejects(set('r1', past, pd, `${ids.r1}/a.jpg`, true), /membership_only/)
+  assert.deepEqual(await recaps('r2', 'r1'), { visible: false, records: [] }) // 구독자가 아니면 남에게 안 보인다
+  await db.query(`insert into public.memberships (user_id, sub_until) values ($1, now() + interval '30 days')`, [ids.r1])
+  await assert.rejects(set('r1', past, pd, `${ids.r2}/a.jpg`, true), /bad_request/)
+  assert.equal((await set('r1', past, pd, `${ids.r1}/a.jpg`, true)).rows[0].old, null)
+  await set('r1', past, pd)
+  assert.equal((await mine('r1'))[0].photo_path, `${ids.r1}/a.jpg`)
+  assert.equal((await set('r1', past, pd, `${ids.r1}/b.jpg`, true)).rows[0].old, `${ids.r1}/a.jpg`)
+  assert.equal((await set('r1', past, pd, null, true)).rows[0].old, `${ids.r1}/b.jpg`)
+  // 리캡: 공개한 구독자만 남에게, 사진 경로는 안 나간다. 비공개·차단이면 안 보이고 본인은 늘 보인다
+  assert.deepEqual(await recaps('r2', 'r1'), { visible: true, records: [{ day: pd, concertId: past }] })
+  await as('r1', `update public.profiles set recap_public = false where id = $1`, [ids.r1])
+  assert.equal((await recaps('r2', 'r1')).visible, false)
+  assert.equal((await recaps('r1', 'r1')).records.length, 1)
+  await assert.rejects(as('r2', `select recap_public from public.profiles where id = $1`, [ids.r1]), /permission denied/)
+  await as('r1', `update public.profiles set recap_public = true where id = $1`, [ids.r1])
+  await as('r1', `select public.block_user($1)`, [ids.r3])
+  assert.equal((await recaps('r3', 'r1')).visible, false)
+  // 공연이 보관 기한으로 지워져도 기록은 남고, 고치기·지우기가 된다
+  await db.query(`delete from public.concerts where id = $1`, [past])
+  await set('r1', past, pd)
+  assert.equal((await as('r2', `delete from public.concert_attendance`)).affectedRows, 0)
+  assert.equal((await as('r1', `delete from public.concert_attendance`)).affectedRows, 1)
 }
 console.log('ALL OK')
